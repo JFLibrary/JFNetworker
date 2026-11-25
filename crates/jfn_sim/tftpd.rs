@@ -360,13 +360,13 @@ impl TftpServer {
         self.arm(os);
     }
 
-    /// the coming file fits below the root and on the device
+    /// the coming file fits below the root and on the device, within the store's limits (8 MiB
+    /// a file, 32 MiB the device: a write is refused at the block that goes past them)
     fn fits(&self, os: &OsApi, path: &str, size: u64) -> bool {
         let Some(store) = os.files() else { return false };
         let old = store.stat(path).map_or(0, |s| s.size);
-        let more = size.saturating_sub(old);
         let quota_ok = self.quota == 0 || self.root_path(os).is_none_or(|r| store.under(&r).saturating_sub(old) + size <= self.quota);
-        quota_ok && more <= store.free()
+        quota_ok && store.room_for(path, size).is_ok()
     }
 
     /// sends a packet of a transfer and keeps it for sending again
@@ -527,7 +527,7 @@ impl TftpServer {
                     self.done += 1;
                 }
                 Err(e) => {
-                    let code = if e == FsErr::NoSpace { tftp::ERR_DISK_FULL } else { tftp::ERR_ACCESS };
+                    let code = if matches!(e, FsErr::NoSpace | FsErr::TooBig | FsErr::Quota) { tftp::ERR_DISK_FULL } else { tftp::ERR_ACCESS };
                     let local = self.xfers[&port].local;
                     self.error_to(os, local, port, peer, code, tftp::error_name(code));
                     self.errors += 1;

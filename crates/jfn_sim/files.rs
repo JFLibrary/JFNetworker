@@ -140,6 +140,11 @@ impl OsApi<'_> {
     pub fn file_stat(&self, path: &str) -> Option<Stat> {
         self.files()?.stat(path)
     }
+    /// `size` bytes would fit as the file `path` (Store::room_for): what receives a file over
+    /// the network asks while it comes in
+    pub fn file_room(&self, path: &str, size: u64) -> Result<(), FsErr> {
+        self.files().ok_or(FsErr::NotFound)?.room_for(path, size)
+    }
     /// the bytes of a file (a copy)
     pub fn file_read(&self, path: &str) -> Result<Vec<u8>, FsErr> {
         self.files().ok_or(FsErr::NotFound)?.read(path).map(Vec::from)

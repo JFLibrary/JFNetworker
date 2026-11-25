@@ -23,7 +23,9 @@
 // the data connection is there, 226 when it is closed after the last byte (or, for an upload,
 // after the file is on the disk).  RETR reads the file from the disk first (OsApi::disk_read),
 // STOR writes it when the client closed the data connection (disk_write); an upload that grows
-// over the quota of the root or the device's space ends with 552 and no file.  LIST answers
+// over the quota of the root, the device's space or the store's limits (8 MiB a file, 32 MiB
+// the device: Store::room_for) ends with 552 and no file as soon as it does, so the server never
+// holds more than a file may have.  LIST answers
 // in the lines of ls -l, NLST with the names.  The reply texts are our own words with the codes
 // and formats of the RFCs.
 //
@@ -779,20 +781,23 @@ impl FtpServer {
 
     // ---------------------------------------------------------------- data connections
 
-    /// bytes of an upload: they must fit, else 552 and the end of the data connection
+    /// bytes of an upload: they must fit (the root's quota, the device's space, the store's
+    /// limits), else 552 and the end of the data connection before they are kept
     fn take(&mut self, os: &mut OsApi, sock: u32, bytes: Vec<u8>) {
         let root = self.root_path(os);
         let Some(s) = self.sessions.get_mut(&sock) else { return };
         let Some(Job::Take { path, name, append, .. }) = s.job.clone() else { return };
-        s.got.extend_from_slice(&bytes);
-        let total = s.got.len() as u64;
+        let total = (s.got.len() + bytes.len()) as u64;
         self.bytes_received += bytes.len() as u64;
         let fits = os.files().is_some_and(|st| {
             let old = st.stat(&path).map_or(0, |x| x.size);
             let size = if append { old + total } else { total };
             let quota_ok = self.quota == 0 || root.as_ref().is_none_or(|r| st.under(r).saturating_sub(old) + size <= self.quota);
-            quota_ok && size.saturating_sub(old) <= st.free()
+            quota_ok && st.room_for(&path, size).is_ok()
         });
+        if fits && let Some(s) = self.sessions.get_mut(&sock) {
+            s.got.extend_from_slice(&bytes);
+        }
         if !fits {
             self.errors += 1;
             os.note(Note::Xfer(XNote::FtpFull { file: name.clone() }));
@@ -834,7 +839,12 @@ impl FtpServer {
             }
             Err(e) => {
                 self.errors += 1;
-                let code = if e == jfn_model::files::FsErr::NoSpace { 452 } else { 451 };
+                use jfn_model::files::FsErr;
+                let code = match e {
+                    FsErr::NoSpace => 452,
+                    FsErr::TooBig | FsErr::Quota => 552,
+                    _ => 451,
+                };
                 self.say(os, sock, code, &format!("The file cannot be stored: {}.", e.errno_text()));
             }
         }

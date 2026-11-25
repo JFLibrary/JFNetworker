@@ -14,7 +14,8 @@
 // again after 1 s without an answer, five times, then the transfer is given up.  -b asks for a
 // block size (RFC 2348); an OACK takes it, a server without options answers with DATA 1 or
 // ACK 0 and the client goes on with 512 bytes.  A name is looked up first (both families as the
-// device can use them).
+// device can use them).  A download stays within the store's limits (Sink::room: 8 MiB a file,
+// 32 MiB the device): the block that goes past them gets error 3 and ends the transfer.
 
 use alloc::boxed::Box;
 use alloc::format;
@@ -22,6 +23,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::any::Any;
 
+use jfn_model::files::{FsErr, FILE_MAX};
 use netpkt::tftp::{self, Packet};
 use netpkt::IpAddr;
 
@@ -40,6 +42,19 @@ pub enum Sink {
     Running,
     Startup,
     Stdout,
+}
+
+impl Sink {
+    /// `size` bytes that came may still be kept: as a file within the store's limits
+    /// (Store::room_for), anything else within FILE_MAX.  A client asks while a download comes
+    /// in (TFTP, FTP) and stops at the limit, whatever the server goes on sending.
+    pub fn room(&self, os: &OsApi, size: u64) -> Result<(), FsErr> {
+        match self {
+            Sink::File(path) => os.file_room(path, size),
+            _ if size > FILE_MAX => Err(FsErr::TooBig),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// how the client talks on the console
@@ -273,6 +288,17 @@ impl TftpClient {
             }
             Packet::Data { block, data } if !self.write => {
                 if block == self.block.wrapping_add(1) {
+                    if let Err(e) = self.sink.room(os, (self.data.len() + data.len()) as u64) {
+                        // error 3 to the server, as for a full disk, and nothing kept
+                        if let Some(a) = self.addr {
+                            os.send(self.sock, a, sport, &Packet::error_of(tftp::ERR_DISK_FULL).to_bytes());
+                        }
+                        let l = match &self.sink {
+                            Sink::File(path) => format!("can't open '{}': {}", path, e.errno_text()),
+                            _ => String::from(e.errno_text()),
+                        };
+                        return self.fail(os, &l, e.ios_text());
+                    }
                     self.block = block;
                     self.blocks += 1;
                     self.tries = 0;

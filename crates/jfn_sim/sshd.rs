@@ -39,7 +39,9 @@
 // Keys, nonces and paddings come from the device's random stream: a server's core gets 32 bytes of
 // it per connection, a client's too, sshd its first host key when it starts.  No virtual CPU time
 // is charged for the key exchange.  Scp is the old rcp protocol of "scp -t" and "scp -f" over an
-// exec channel, one file at a time; the Linux server runs it itself.
+// exec channel, one file at a time; the Linux server runs it itself.  The side that takes a file
+// checks the size its "C0644 SIZE NAME" line announces against the store's limits (8 MiB a file,
+// 32 MiB the device: Store::room_for) and refuses before the bytes come.
 
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
@@ -1005,6 +1007,10 @@ impl Engine {
                 match srv.size {
                     None => {
                         let Some(nl) = srv.buf.iter().position(|&b| b == b'\n') else {
+                            if srv.buf.len() > SCP_LINE_MAX {
+                                send.extend_from_slice(b"\x01scp: cannot read that\n");
+                                end = Some(1);
+                            }
                             break;
                         };
                         let line: Vec<u8> = srv.buf.drain(..=nl).collect();
@@ -1013,8 +1019,16 @@ impl Engine {
                         let (mode, size, name) = (w.next().unwrap_or(""), w.next().and_then(|n| n.parse::<usize>().ok()), w.next().unwrap_or(""));
                         match (mode.starts_with('C'), size) {
                             (true, Some(n)) => {
-                                srv.size = Some(n);
                                 srv.name = String::from(name);
+                                // the size comes first: a file past the store's limits is
+                                // refused before its bytes are sent
+                                let target = self.scp_target(ni, &srv);
+                                if let Some(Err(e)) = self.store(ni).map(|s| s.room_for(&target, n as u64)) {
+                                    send.extend_from_slice(format!("\x01scp: {}: {}\n", target, e.errno_text()).as_bytes());
+                                    end = Some(1);
+                                    break;
+                                }
+                                srv.size = Some(n);
                                 send.push(0);
                             }
                             _ => {
@@ -1031,8 +1045,7 @@ impl Engine {
                         let bytes: Vec<u8> = srv.buf.drain(..n).collect();
                         srv.buf.remove(0);
                         srv.size = None;
-                        let is_dir = self.store(ni).is_some_and(|s| s.is_dir(&srv.path));
-                        let target = if is_dir { format!("{}/{}", srv.path.trim_end_matches('/'), srv.name) } else { srv.path.clone() };
+                        let target = self.scp_target(ni, &srv);
                         match self.file_put(ni, &target, &bytes, false) {
                             Ok(_) => {
                                 send.push(0);
@@ -1086,7 +1099,16 @@ impl Engine {
             self.ssh_scp_status(ni, code);
         }
     }
+
+    /// where "scp -t PATH" puts the file it takes: PATH, or PATH/NAME when PATH is a directory
+    fn scp_target(&self, ni: usize, srv: &ScpSrv) -> String {
+        if self.store(ni).is_some_and(|s| s.is_dir(&srv.path)) { format!("{}/{}", srv.path.trim_end_matches('/'), srv.name) } else { srv.path.clone() }
+    }
 }
+
+/// the longest control line of scp ("C0644 SIZE NAME"; a name is at most 255 bytes): more
+/// without a line end is no scp
+const SCP_LINE_MAX: usize = 4096;
 
 /// a user's home directory
 pub(crate) fn home_of(user: &str) -> String {
@@ -1174,6 +1196,13 @@ impl ScpJob {
     pub fn new(local: String, remote: String, upload: bool) -> ScpJob {
         ScpJob { local, remote, upload, stage: 0, buf: Vec::new(), size: 0 }
     }
+}
+
+/// where a download of scp goes: the local path, or the remote file's name in it when it is a
+/// directory
+fn scp_local_target(os: &OsApi, job: &ScpJob) -> String {
+    let name = job.remote.rsplit('/').next().unwrap_or("file");
+    if os.files().is_some_and(|s| s.is_dir(&job.local)) { format!("{}/{}", job.local.trim_end_matches('/'), name) } else { job.local.clone() }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1668,11 +1697,22 @@ impl SshClient {
                         break;
                     }
                     let Some(nl) = job.buf.iter().position(|&b| b == b'\n') else {
+                        if job.buf.len() > SCP_LINE_MAX {
+                            fail = Some(String::from("protocol error: no line end"));
+                            job.buf.clear();
+                        }
                         break;
                     };
                     let line: Vec<u8> = job.buf.drain(..=nl).collect();
                     let text = String::from_utf8_lossy(&line).into_owned();
                     job.size = text.split_whitespace().nth(1).and_then(|n| n.parse().ok()).unwrap_or(0);
+                    // no "go on" for a file past the store's limits: its bytes never come
+                    let target = scp_local_target(os, &job);
+                    if let Err(e) = os.file_room(&target, job.size as u64) {
+                        fail = Some(format!("{}: {}", target, e.errno_text()));
+                        job.buf.clear();
+                        break;
+                    }
                     job.stage = 1;
                     send.push(0);
                 } else if job.stage == 1 {
@@ -1681,9 +1721,7 @@ impl SshClient {
                     }
                     let bytes: Vec<u8> = job.buf.drain(..job.size).collect();
                     job.buf.remove(0);
-                    let is_dir = os.files().is_some_and(|s| s.is_dir(&job.local));
-                    let name = job.remote.rsplit('/').next().unwrap_or("file");
-                    let target = if is_dir { format!("{}/{}", job.local.trim_end_matches('/'), name) } else { job.local.clone() };
+                    let target = scp_local_target(os, &job);
                     match os.file_write(&target, &bytes) {
                         Ok(_) => {
                             send.push(0);

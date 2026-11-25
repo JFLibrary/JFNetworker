@@ -142,6 +142,7 @@ pub(crate) fn run(t: &mut T) {
     known_hosts(t);
     linux_session(t);
     scp(t);
+    scp_limits(t);
     wire(t);
     replay(t);
     determinism(t);
@@ -571,6 +572,41 @@ fn scp(t: &mut T) {
     t.eq("in root's home", cli(&mut e, SRV1, &["cat /root/rel.txt"], 0), s("hallo welt\n"));
     t.check("the note", has(&e, PC1, |n| matches!(n, SshNote::Scp { upload: true, .. })));
     t.check("usage", cli(&mut e, PC1, &["scp /a /b"], 0).contains("usage: scp"));
+}
+
+/// scp and the store's limits: the side that takes the file refuses at the size of the
+/// "C0644 SIZE NAME" line, so the 4 MiB of a file that does not fit never go over the wire
+fn scp_limits(t: &mut T) {
+    use super::filestest::{fill_store, sent_since};
+    let four: Vec<u8> = (0..4usize << 20).map(|i| (i % 251) as u8).collect();
+    let add = |e: &mut Engine, dev: u32, path: &str| {
+        let mut fs = e.files(dev);
+        fs.push(jfn_model::files::File { path: s(path), data: four.clone(), mtime: 0, dir: false });
+        let _ = e.apply(Action::Files { dev, files: fs });
+    };
+    // up into a nearly full SRV1
+    let mut e = engine(&project(&r1_with("")));
+    run_for(&mut e, SEC);
+    let _ = fill_store(&mut e, SRV1, "/tmp");
+    add(&mut e, PC1, "/tmp/up.bin");
+    let t0 = e.now();
+    let o = cli(&mut e, PC1, &[&format!("scp {} /tmp/up.bin root@10.0.0.10:/srv/up.bin", NOASK), "geheim"], 5 * SEC);
+    t.check(&format!("scp up refused: {:?}", o), o.contains("/srv/up.bin: Disk quota exceeded") && !o.contains("copied"));
+    let sent = sent_since(&e, PC1, t0);
+    t.check(&format!("scp up: the file stayed here ({} bytes sent)", sent), sent < 64 << 10);
+    t.check("scp up: no file", e.file_store(SRV1).is_some_and(|s| !s.exists("/srv/up.bin")));
+    t.eq("scp up: status 1", cli(&mut e, PC1, &["echo $?"], 0), s("1\n"));
+    // down into a nearly full PC1
+    let mut e = engine(&project(&r1_with("")));
+    run_for(&mut e, SEC);
+    add(&mut e, SRV1, "/srv/down.bin");
+    let _ = fill_store(&mut e, PC1, "/tmp");
+    let t0 = e.now();
+    let o = cli(&mut e, PC1, &[&format!("scp {} root@10.0.0.10:/srv/down.bin /root/down.bin", NOASK), "geheim"], 5 * SEC);
+    t.check(&format!("scp down refused: {:?}", o), o.contains("scp: /root/down.bin: Disk quota exceeded") && !o.contains("copied"));
+    let sent = sent_since(&e, SRV1, t0);
+    t.check(&format!("scp down: the file stayed there ({} bytes sent)", sent), sent < 64 << 10);
+    t.check("scp down: no file", e.file_store(PC1).is_some_and(|s| !s.exists("/root/down.bin")));
 }
 
 /// what the frames show: real SSH bytes, dissected

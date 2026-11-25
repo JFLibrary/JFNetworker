@@ -55,6 +55,9 @@ prepare X.Y.Z` turns `[Unreleased]` into a release and raises the version in `PA
 - A file on a device holds at most 8 MiB ("File too large") and a device at most 32 MiB of files
   ("Disk quota exceeded"), whatever its disk: repeated `cat a a a > b` could exhaust the memory of
   the computer running the app.
+- FTP, TFTP and scp stop a transfer at the byte that goes past these limits, on the server for an
+  upload and on the client for a download (FTP 552, TFTP error 3, scp at its size line before any
+  data); they used to take everything the other end sent and refuse the file only at the end.
 - Writes to the same file in a row are one undo step, and a step keeps only the device's files;
   each write used to keep two copies of the whole device.
 - Finished name lookups and ping or traceroute jobs no longer pile up during long runs; the last

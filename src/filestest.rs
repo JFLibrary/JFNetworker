@@ -151,6 +151,7 @@ pub(crate) fn run(t: &mut T) {
     errors(t);
     options(t);
     ftp(t);
+    wire_limits(t);
     problems(t);
     determinism(t);
 }
@@ -214,6 +215,13 @@ fn store(t: &mut T) {
     t.check("what fits still fits", pcs.write("/tmp/f4", &alloc::vec![1u8; STORE_MAX as usize - (28 << 20)], 0).is_ok());
     t.check("replacing within it", pcs.write("/tmp/f0", &seven, 0).is_ok());
     t.eq("errno texts", (FsErr::TooBig.errno_text(), FsErr::Quota.errno_text()), ("File too large", "Disk quota exceeded"));
+    // room_for: the same limits before the bytes are there (what a server receives)
+    let full = STORE_MAX - pcs.kept();
+    t.eq("room: full store", (full, pcs.room_for("/tmp/new", 1)), (0, Err(FsErr::Quota)));
+    t.eq("room: a file replaced counts the difference", (pcs.room_for("/tmp/f0", 7 << 20), pcs.room_for("/tmp/f0", (7 << 20) + 1)), (Ok(()), Err(FsErr::Quota)));
+    let empty = Store::for_model(pc);
+    t.eq("room: 8 MiB a file", (empty.room_for("/tmp/x", FILE_MAX), empty.room_for("/tmp/x", FILE_MAX + 1)), (Ok(()), Err(FsErr::TooBig)));
+    t.eq("room: the disk", (small.room_for("/tmp/a", 1000), small.room_for("/tmp/b", 1)), (Ok(()), Err(FsErr::NoSpace)));
 }
 
 fn records(t: &mut T) {
@@ -559,6 +567,79 @@ fn ftp(t: &mut T) {
     t.eq("quota", o, s("curl: (25) Failed FTP upload: 552\n"));
     t.check("no file", e.file_store(SRV1).is_some_and(|s| !s.exists("/srv/ftp/anna/big.bin")));
     t.check("full noted", xnotes(&e, SRV1).iter().any(|x| matches!(x.1, XNote::FtpFull { .. })));
+}
+
+const MIB: usize = 1 << 20;
+
+/// `n` bytes (i mod 251)
+fn bytes(n: usize) -> Vec<u8> {
+    (0..n).map(|i| (i % 251) as u8).collect()
+}
+
+/// a device's files and 30 MiB more below `dir` (three files of 8 MiB, one of 6 MiB): what is
+/// left of the 32 MiB a device may keep
+pub(crate) fn fill_store(e: &mut Engine, dev: u32, dir: &str) -> usize {
+    let mut fs = e.files(dev);
+    for (k, n) in [8, 8, 8, 6].into_iter().enumerate() {
+        fs.push(File { path: format!("{}/fill{}.bin", dir, k), data: bytes(n * MIB), mtime: 0, dir: false });
+    }
+    let _ = e.apply(Action::Files { dev, files: fs });
+    STORE_MAX as usize - e.file_store(dev).map_or(0, |s| s.kept() as usize)
+}
+
+/// a file more on a device
+fn add_file(e: &mut Engine, dev: u32, path: &str, data: Vec<u8>) {
+    let mut fs = e.files(dev);
+    fs.push(File { path: s(path), data, mtime: 0, dir: false });
+    let _ = e.apply(Action::Files { dev, files: fs });
+}
+
+/// the bytes of the frames a device put on its cable from `t0` on
+pub(crate) fn sent_since(e: &Engine, dev: u32, t0: u64) -> usize {
+    e.trace.hops().filter(|h| h.from.0 == dev && h.t_tx >= t0).map(|h| h.bytes.len()).sum()
+}
+
+/// the store's limits on the wire (Store::room_for): a server stops an upload and a client a
+/// download at the byte past them, instead of taking all the other end sends and refusing the
+/// file at the end (a sender that never stops would have filled the real machine's memory)
+fn wire_limits(t: &mut T) {
+    let four = bytes(4 * MIB);
+    // FTP into a nearly full SRV1: 552 after the 2 MiB that fit, not after 4
+    let mut e = engine(&project(TFTP_RW, FTP_ANNA));
+    run_for(&mut e, SEC);
+    let room = fill_store(&mut e, SRV1, "/srv/ftp/pub");
+    t.check("2 MiB left on SRV1", room > MIB && room <= 2 * MIB);
+    add_file(&mut e, PC1, "/root/up.bin", four.clone());
+    let o = cli(&mut e, PC1, &["curl -T up.bin ftp://anna:geheim@10.0.0.10/"], 10 * SEC);
+    t.eq("ftp upload refused", o, s("curl: (25) Failed FTP upload: 552\n"));
+    let got = e.metric(SRV1, "ftp", "bytes_received").unwrap_or(0) as usize;
+    t.check(&format!("ftp upload stopped at the limit ({} bytes taken)", got), got > room && got < room + MIB);
+    t.check("ftp upload: no file", e.file_store(SRV1).is_some_and(|s| !s.exists("/srv/ftp/anna/up.bin")));
+    // TFTP: error 3 at the block past the limit
+    let o = cli(&mut e, PC1, &["tftp -p -l up.bin -r up.bin 10.0.0.10"], 10 * SEC);
+    t.eq("tftp upload refused", o, s("tftp: server error: (3) Disk full or allocation exceeded\n"));
+    let blocks = |e: &Engine, from: u32| tftp_hops(e).iter().filter(|x| x.2 == from && matches!(x.5, Packet::Data { .. })).count();
+    t.eq("tftp upload: the blocks that fit and the one past them", blocks(&e, PC1), room / 512 + 1);
+    // ... and at once when tsize names the size (no block goes)
+    let o = cli(&mut e, PC1, &["tftp -p -b 1428 -l up.bin -r up2.bin 10.0.0.10"], 10 * SEC);
+    t.eq("tftp upload with tsize refused", o, s("tftp: server error: (3) Disk full or allocation exceeded\n"));
+    t.eq("tftp upload with tsize: no block", blocks(&e, PC1), room / 512 + 1);
+    t.check("tftp: no files", e.file_store(SRV1).is_some_and(|s| !s.exists("/srv/tftp/up.bin") && !s.exists("/srv/tftp/up2.bin")));
+    // downloads into a nearly full PC1: the client stops, not after all the server had
+    let mut e = engine(&project(TFTP_RW, FTP_ANNA));
+    run_for(&mut e, SEC);
+    add_file(&mut e, SRV1, "/srv/ftp/anna/down.bin", four.clone());
+    add_file(&mut e, SRV1, "/srv/tftp/down.bin", four.clone());
+    let room = fill_store(&mut e, PC1, "/tmp");
+    let t0 = e.now();
+    let o = cli(&mut e, PC1, &["curl -u anna:geheim ftp://10.0.0.10/down.bin -o down.bin"], 10 * SEC);
+    t.check(&format!("ftp download refused: {:?}", o), o.starts_with("curl: (23) Failure writing output to destination, passed "));
+    let sent = sent_since(&e, SRV1, t0);
+    t.check(&format!("ftp download stopped ({} bytes from SRV1)", sent), sent > room && sent < room + 2 * MIB);
+    let o = cli(&mut e, PC1, &["tftp -g -r down.bin 10.0.0.10"], 10 * SEC);
+    t.eq("tftp download refused", o, s("tftp: can't open '/root/down.bin': Disk quota exceeded\n"));
+    t.eq("tftp download: the blocks that fit and the one past them", blocks(&e, SRV1), room / 512 + 1);
+    t.check("downloads: no files", e.file_store(PC1).is_some_and(|s| !s.exists("/root/down.bin")));
 }
 
 fn problems(t: &mut T) {

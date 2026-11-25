@@ -473,7 +473,21 @@ impl Store {
         if !self.parent_ok(&p) {
             return Err(if self.exists(&self.parent(&p)) { FsErr::NotDir } else { FsErr::NotFound });
         }
-        let new = data.len() as u64;
+        self.size_fits(old, data.len() as u64)?;
+        self.files.insert(p, Entry { data: Vec::from(data), mtime, dir: false });
+        self.ver = self.ver.wrapping_add(1);
+        Ok(())
+    }
+    /// `size` bytes as the file `path` (made or replaced) stay within FILE_MAX, the room left
+    /// and STORE_MAX, as write() checks them.  What receives a file over the network (FTP, TFTP,
+    /// scp) asks while the bytes still come in and stops at the limit, instead of holding all
+    /// the sender gives until write() refuses it.
+    pub fn room_for(&self, path: &str, size: u64) -> Result<(), FsErr> {
+        let old = self.norm(path).ok().and_then(|p| self.files.get(&p)).filter(|e| !e.dir).map_or(0, |e| e.data.len() as u64);
+        self.size_fits(old, size)
+    }
+    /// a file of `old` bytes may become `new` bytes long
+    fn size_fits(&self, old: u64, new: u64) -> Result<(), FsErr> {
         if new > FILE_MAX {
             return Err(FsErr::TooBig);
         }
@@ -483,8 +497,6 @@ impl Store {
         if new > old && self.kept() - old + new > STORE_MAX {
             return Err(FsErr::Quota);
         }
-        self.files.insert(p, Entry { data: Vec::from(data), mtime, dir: false });
-        self.ver = self.ver.wrapping_add(1);
         Ok(())
     }
     /// more bytes at the end of a file (made when it is missing)

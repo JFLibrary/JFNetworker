@@ -16,7 +16,9 @@
 // 25 a refused upload, 7 no connection, 6 an unknown host, 8 a strange reply.  The IOS-like
 // console logs in (the URL's user, "ip ftp username", or anonymous), says TYPE I and PASV, sends
 // RETR or STOR with the path and words what it does in its own lines, as for TFTP.  The data of
-// a passive connection goes to the address of the control connection (curl's default).
+// a passive connection goes to the address of the control connection (curl's default).  What
+// comes over the data connection is kept only within the store's limits (Sink::room: 8 MiB a
+// file, 32 MiB the device), past them the transfer ends with error 23.
 
 use alloc::boxed::Box;
 use alloc::format;
@@ -168,6 +170,24 @@ impl FtpProgram {
             os.print(&format!("curl: ({}) {}\n", code, curl));
         }
         self.end(os, code);
+    }
+
+    /// bytes of the data connection: a download or a listing keeps them while they fit where
+    /// they go (Sink::room), else the transfer ends at once with curl's error 23
+    fn keep(&mut self, os: &mut OsApi, b: &[u8]) -> bool {
+        if b.is_empty() {
+            return true;
+        }
+        if let Err(e) = self.sink.room(os, (self.got.len() + b.len()) as u64) {
+            if let Some(d) = self.data.take() {
+                os.tcp_abort(d);
+            }
+            let m = format!("Failure writing output to destination, passed {} returned 0", b.len());
+            self.fail(os, 23, &m, e.ios_text());
+            return false;
+        }
+        self.got.extend_from_slice(b);
+        true
     }
 
     fn send(&mut self, os: &mut OsApi, verb: &str, arg: &str) {
@@ -507,13 +527,16 @@ impl Service for FtpProgram {
             }
             SvcEvent::TcpData { sock, .. } if Some(sock) == self.data => {
                 let b = os.tcp_recv(sock, usize::MAX);
-                self.got.extend_from_slice(&b);
-                self.mark(os);
+                if self.keep(os, &b) {
+                    self.mark(os);
+                }
             }
             SvcEvent::TcpWritable { sock } if Some(sock) == self.data => self.push(os),
             SvcEvent::TcpEof { sock, .. } | SvcEvent::TcpClosed { sock, .. } if Some(sock) == self.data => {
                 let rest = os.tcp_recv(sock, usize::MAX);
-                self.got.extend_from_slice(&rest);
+                if !self.keep(os, &rest) {
+                    return;
+                }
                 self.data_eof = true;
                 if let Some(d) = self.data.take() {
                     os.tcp_close(d);
