@@ -102,7 +102,7 @@ jobs:
           if-no-files-found: error
 
   linux:
-    name: Linux (.deb, AppImage)
+    name: Linux (.deb, RPM, AppImage, Flatpak)
     needs: check
     runs-on: ubuntu-latest
     environment: release
@@ -128,23 +128,58 @@ jobs:
           if [ -z "$GPG_SIGNING_KEY" ]; then echo "no GPG_SIGNING_KEY: the AppImage stays unsigned"; exit 0; fi
           printf '%s\n' "$GPG_SIGNING_KEY" | gpg --batch --import
           echo "jfgui_GPG_KEY=$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')" >> "$GITHUB_ENV"
+      - name: rpmbuild, and flatpak-builder with the runtime that PACKAGE names
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends rpm flatpak flatpak-builder dbus
+          # Ubuntu keeps bubblewrap (the sandbox of flatpak-builder and flatpak run) away from user
+          # namespaces unless AppArmor allows it; this runner is thrown away after the job
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          RT=$(sed -n 's/^flatpak_runtime=//p' PACKAGE | tr -d '\r')
+          SDK=$(printf '%s' "$RT" | sed 's|\.Platform//|.Sdk//|')
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub "$RT" "$SDK"
       - name: The facade jflib, for cargo jflib package only (docs/RELEASE.md, gap 1)
         run: python3 tools/release/facade.py
-      - name: .deb and AppImage
-        run: cargo jflib package --formats deb,appimage
+      - name: .deb, RPM, AppImage and Flatpak
+        run: cargo jflib package --formats deb,appimage,rpm,flatpak
       - name: Smoke test
         run: |
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ./target/jflib-package/jfnetworker_${V}_amd64.deb
+          P=target/jflib-package
+          R="$P/jfnetworker-$V-1.x86_64.rpm"
+          F="$P/org.jfreund.JFNetworker.flatpak"
+          # cargo jflib package only notes a format whose tool is missing: here that is an error
+          for f in "$P/jfnetworker_${V}_amd64.deb" "$R" "$F"; do test -f "$f" || { echo "missing: $f"; exit 1; }; done
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ./$P/jfnetworker_${V}_amd64.deb
           (cd /tmp && /usr/lib/jfnetworker/JFNetworker-netlab --selftest --only=l3)
           sudo DEBIAN_FRONTEND=noninteractive apt-get remove -y jfnetworker
-          A=$(ls target/jflib-package/JFNetworker-*-x86_64.AppImage)
+          A=$(ls $P/JFNetworker-*-x86_64.AppImage)
           chmod +x "$A"
           (cd /tmp && "$OLDPWD/$A" --appimage-extract-and-run --selftest --only=l3)
+          # the RPM in Fedora: installed with its dependencies (update-alternatives), started, removed
+          docker run --rm -v "$PWD/$P:/p:ro" fedora:44 bash -ec "
+            dnf install -y -q --setopt=install_weak_deps=False /p/$(basename "$R")
+            test -x /usr/bin/jfnetworker
+            cd /tmp && /usr/lib/jfnetworker/JFNetworker-netlab --selftest --only=l3
+            dnf remove -y -q jfnetworker
+            test ! -e /usr/lib/jfnetworker && test ! -e /usr/bin/jfnetworker"
+          # and in openSUSE (zypper wants a word for an unsigned package)
+          docker run --rm -v "$PWD/$P:/p:ro" opensuse/tumbleweed bash -ec "
+            zypper --non-interactive --quiet install --allow-unsigned-rpm --no-recommends /p/$(basename "$R")
+            test -x /usr/bin/jfnetworker
+            cd /tmp && /usr/lib/jfnetworker/JFNetworker-netlab --selftest --only=l3
+            zypper --non-interactive --quiet remove jfnetworker
+            test ! -e /usr/lib/jfnetworker && test ! -e /usr/bin/jfnetworker"
+          # the Flatpak bundle: installed, run in its sandbox, removed
+          flatpak install --user -y --noninteractive --bundle "$F"
+          (cd /tmp && dbus-run-session -- flatpak run --user org.jfreund.JFNetworker --selftest --only=l3)
+          flatpak uninstall --user -y --noninteractive org.jfreund.JFNetworker
       - name: jfn-sim
         run: |
           cargo build --release -p jfn-sim
           mkdir -p dist
-          cp target/jflib-package/*.deb target/jflib-package/*.AppImage dist/
+          cp target/jflib-package/*.deb target/jflib-package/*.rpm target/jflib-package/*.AppImage dist/
+          cp target/jflib-package/org.jfreund.JFNetworker.flatpak "dist/JFNetworker-$V-x86_64.flatpak"
           tar -czf "dist/jfn-sim-$V-linux-x86_64.tar.gz" -C target/release jfn-sim -C "$PWD" LICENSE
       - uses: actions/upload-artifact@v7
         with:

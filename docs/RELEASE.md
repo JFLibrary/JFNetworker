@@ -25,7 +25,9 @@ Grundsätze:
 |---|---|---|---|---|
 | `JFNetworker_Setup.exe` | Windows x64 | vorerst keine (kein Zertifikat) | ja | nein |
 | `jfnetworker_X.Y.Z_amd64.deb` | Debian, Ubuntu | über `SHA256SUMS.asc` (apt prüft nur Paketquellen) | ja | ja |
+| `jfnetworker-X.Y.Z-1.x86_64.rpm` | Fedora, openSUSE | über `SHA256SUMS.asc` (cargo-jflib signiert RPMs nicht, Lücke 12) | ja | ja |
 | `JFNetworker-X.Y.Z-netlab-x86_64.AppImage` | Linux x64 | GPG (Typ-2-Signatur, `appimagetool --sign`-Format) | ja | ja |
+| `JFNetworker-X.Y.Z-x86_64.flatpak` | Linux x64 mit Flatpak (Runtime `org.freedesktop.Platform//26.08`) | GPG im Bundle, wenn der Schlüssel da ist; ohne Updates (Lücke 13) | ja | ja |
 | `JFNetworker-X.Y.Z-universal.dmg` | macOS 13+ (cargo-jflib `MAC_MIN`), Apple Silicon und Intel | Developer ID, notarisiert, Ticket geheftet | ja | ja |
 | `jfn-sim-X.Y.Z-<system>.zip` / `.tar.gz` | Windows, Linux, macOS | über `SHA256SUMS.asc` | ja | nein |
 | `SHA256SUMS`, `SHA256SUMS.asc` | – | GPG | ja | ja |
@@ -42,14 +44,17 @@ selbst tragen (Lücke 2).
 3. **`.github/workflows/release.yml`** (bei Tags `v*`; „Run workflow“ ist ein Probelauf ohne Release):
    - `check`: `release.py check vX.Y.Z`: Tag = `PACKAGE` `version` = `Cargo.toml` `version`, der Abschnitt im CHANGELOG existiert.
    - `windows` (windows-latest): `cargo jflib package --formats setup`; jfn-sim als `.zip`.
-   - `linux` (ubuntu-latest): `cargo jflib package --formats deb,appimage`; jfn-sim als `.tar.gz`;
-     AppImage mit GPG signiert.
+   - `linux` (ubuntu-latest): `rpm`, `flatpak-builder` und die Runtime aus `PACKAGE`
+     `flatpak_runtime=` installieren, dann `cargo jflib package --formats deb,appimage,rpm,flatpak`;
+     jfn-sim als `.tar.gz`; AppImage und Flatpak mit GPG signiert, wenn der Schlüssel da ist.
    - `macos` (macos-latest, Apple Silicon): `cargo jflib package --formats dmg` mit
      `jfgui_MAC_IDENTITY` und `jfgui_MAC_NOTARY`; jfn-sim als universelles `.tar.gz`.
    - **Rauchtest je Paket**: Setup im Testmodus des Installers (`ASMINST_SHELL_DIR`, `--script
      tools/release/inst.uis`, `--dir`: keine Registry, kein Startmenü) installieren, `--selftest --only=l3`,
      deinstallieren, der Ordner muss leer sein (Windows); `.deb` mit apt installieren, starten, entfernen,
-     AppImage mit `--appimage-extract-and-run --selftest --only=l3` (Linux); `.dmg` einhängen,
+     AppImage mit `--appimage-extract-and-run --selftest --only=l3`, das RPM in Containern mit
+     Fedora 44 (dnf) und openSUSE Tumbleweed (zypper) installieren, starten, entfernen, das
+     Flatpak-Bundle installieren, in seiner Sandbox starten, entfernen (Linux); `.dmg` einhängen,
      `spctl -a` muss „accepted, source=Notarized Developer ID“ sagen, Selbsttest nativ und unter Rosetta (macOS).
    - `publish`: `SHA256SUMS` + GPG-Signatur, `actions/attest-build-provenance` für jede Datei,
      Entwurf auf GitHub mit dem CHANGELOG-Abschnitt (`release.py notes`: Download-Tabelle, fester
@@ -115,6 +120,8 @@ Ich fasse dabei keine Passwörter oder Schlüssel an; das Eintragen der Secrets 
 | 9 | Actions auf Node.js 20 (`cache@v4`, `upload-artifact@v4`, `download-artifact@v4`, `attest-build-provenance@v2`) | erledigt: `cache@v6`, `upload-artifact@v7`, `download-artifact@v8`, `attest-build-provenance@v4` |
 | 10 | die macOS-Runner haben kein Rosetta: der Intel-Teil des .dmg lief dort nicht | erledigt: der Rauchtest installiert Rosetta vorher (`softwareupdate --install-rosetta`), der Intel-Teil besteht den Selbsttest (zweiter Lauf) |
 | 11 | `ubuntu-latest` ist seit Oktober 2026 Ubuntu 26.04: eine neuere glibc hätte die Pakete für ältere Systeme unbrauchbar machen können | kein Problem: `JFNetworker-netlab` und `jfn-sim` verlangen nur `GLIBC_2.2.5` (JFLib bindet die alten Symbolversionen), die AppImage-Laufzeit ist statisch |
+| 12 | cargo-jflib 0.2.1 signiert RPMs nicht (kein `rpmsign`), und es gibt keine dnf/zypper-Paketquelle | Übergang: das RPM ist über `SHA256SUMS` und die Attestierung prüfbar; `dnf install ./datei.rpm` nimmt es ohne Signatur, zypper mit `--allow-unsigned-rpm`. Eine Paketquelle mit Updates braucht `rpmsign`, `createrepo` und einen Ort dafür |
+| 13 | das Flatpak-Bundle nennt keine Paketquelle (`flatpak_repo_url=` fehlt) und ist ohne GPG-Schlüssel unsigniert: eine Installation bekommt keine Updates | Übergang: neue Versionen werden mit dem neuen Bundle installiert. Für Updates: GPG-Schlüssel plus ein Flatpak-Repo auf dem eigenen Server (cargo-jflib schreibt es nach `target/jflib-package/flatpak/repo`), oder Flathub (baut aus dem Quelltext, eigener Meilenstein) |
 
 ## Probelauf (2026-11-16)
 
@@ -173,8 +180,27 @@ für die Dateien nennt. Veröffentlicht am 2026-11-19 um 21:56 UTC: dmg 31,0 MB,
 AppImage 19,5 MB, deb 15,3 MB, jfn-sim 5,4 bis 10,3 MB. Website: jfreundWebsite 721b620
 (Datum, `notarized: true`, Größen), deployt als Image 23dcadb89e19; die Knöpfe laden vom Release.
 
+## RPM und Flatpak (2026-11-27, lokal auf 524d5e9)
+
+cargo-jflib 0.2.1 kann beide schon; neu sind nur der Workflow, die Rauchtests, die Notizen und
+`flatpak_runtime=` in `PACKAGE`. Probe vor dem Workflow, mit der Fassade in einem eigenen Worktree:
+`cargo jflib package --formats rpm,flatpak` auf Windows (Linux-Programm mit rust-lld, Flatpak über
+WSL Ubuntu-24.04, dort fehlt `rpmbuild`: nur `.spec` und Tarball).
+
+- **Flatpak** (WSL, Runtime 26.08): Bundle 10,7 MB; `flatpak install --user --bundle`, der Starter
+  läuft über `flatpak run … --file-forwarding … @@ %F @@`, `flatpak run … --selftest --only=l3`
+  in der Sandbox 173/173, `flatpak uninstall` ohne Rest. Rechte aus `PERMISSIONS`: `--share=network`
+  (Kurse), `--filesystem=xdg-documents/JFNetworker`, Dateien sonst über die Portale, Wayland mit X11
+  als Rückfall, `--device=dri`.
+- **RPM** (Fedora 44, `rpmbuild` aus `.spec` und Tarball): 11,7 MB, verlangt nur `glibc` und
+  `update-alternatives` (auf Fedora 44 auch unter `/usr/sbin`), empfiehlt `vulkan-loader` und
+  `mesa-vulkan-drivers`; Icons, `.desktop`, MIME-Typ, Lizenzen; `dnf install --assumeno` löst es
+  ohne Fehler auf, das ausgepackte Programm besteht den Selbsttest 173/173 und braucht nur glibc.
+  Eine echte Installation (root) machen erst die Container im Workflow.
+
 ## Entscheidungen, die noch offen sind
 
 - Eine Kontaktadresse im `.deb` (`maintainer=Jakob Freund <…>` in `PACKAGE`), sonst steht dort `nobody@localhost`.
 - Wann der Windows-Signier-Dienst beantragt wird.
-- Ob die Linux-Pakete später auch über eine eigene apt-Quelle und Flatpak kommen.
+- Ob Linux-Updates über eigene Paketquellen (apt, dnf, Flatpak-Repo, alle mit dem GPG-Schlüssel)
+  oder über Flathub kommen (Lücken 12 und 13).

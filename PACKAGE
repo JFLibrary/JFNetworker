@@ -11,6 +11,8 @@ deb_name=jfnetworker
 # Flatpak, AppStream and the MSIX identity: the author's apps use jfreund.org (docs/PACKAGING.md)
 app_id=org.jfreund.JFNetworker
 homepage=https://networker.jfreund.org
+# the Flatpak runtime, pinned: the release workflow installs exactly this one before packaging
+flatpak_runtime=org.freedesktop.Platform//26.08
 default_win=netlab
 default_linux=netlab
 styles=netlab

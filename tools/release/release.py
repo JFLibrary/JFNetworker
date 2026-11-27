@@ -27,7 +27,9 @@ DOWNLOADS = """### Downloads
 |---|---|
 | `JFNetworker-{v}-universal.dmg` | macOS 13 or newer, Apple silicon and Intel{mac} |
 | `jfnetworker_{v}_amd64.deb` | Debian, Ubuntu and their relatives, x86-64 |
+| `jfnetworker-{v}-1.x86_64.rpm` | Fedora, openSUSE and their relatives, x86-64 |
 | `JFNetworker-{v}-netlab-x86_64.AppImage` | other Linux systems, x86-64 |
+| `JFNetworker-{v}-x86_64.flatpak` | Flatpak on any Linux system (`flatpak install --user` the file; no automatic updates yet) |
 | `JFNetworker_Setup.exe` | Windows 10 and 11, x86-64 |
 | `jfn-sim-{v}-*` | the command-line runner alone |
 

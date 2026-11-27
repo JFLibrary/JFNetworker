@@ -186,8 +186,10 @@ The plan's phases 1 to 6 are done; phase 7 (more hardware, the firewall, the Aka
 architecture lab) is under way: replication, traffic control and an autoscaler for the lab, and
 more courses come next ([roadmap](docs/ROADMAP.md)).
 
-- **Packages:** setup and .deb packages wait for the next version of `cargo jflib`, which knows the
-  style `netlab` (JFLib's main has it).
+- **Packages:** the [releases](https://github.com/JFLibrary/JFNetworker/releases) bring a setup for
+  Windows (not signed yet), a .dmg for macOS (notarized), and a .deb and an AppImage for Linux, from
+  the next release on also an RPM and a Flatpak bundle; none of them updates itself yet
+  ([docs/RELEASE.md](docs/RELEASE.md)).
 - **Courses:** two courses so far; the lessons were checked against the simulator, not yet by a
   second reader.
 - **Simplifications:** Wi-Fi associates on layer 2, signal and rate follow the distance without real

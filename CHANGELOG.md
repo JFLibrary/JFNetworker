@@ -8,6 +8,11 @@ prepare X.Y.Z` turns `[Unreleased]` into a release and raises the version in `PA
 
 ## [Unreleased]
 
+### Added
+
+- Two more packages for Linux: an RPM for Fedora, openSUSE and their relatives, and a Flatpak
+  bundle for any system with Flatpak (installed from the file; no automatic updates yet).
+
 ### Changed
 
 - RIP without `version` sends version 1 and accepts 1 and 2, as IOS does, and routes show IOS's
