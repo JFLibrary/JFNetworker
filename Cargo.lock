@@ -627,7 +627,7 @@ dependencies = [
 [[package]]
 name = "jfscript"
 version = "0.1.0"
-source = "git+https://github.com/JFLibrary/JFScript#3565e7f63db4bb3cd562ac5f6831b8a285585e75"
+source = "git+https://github.com/JFLibrary/JFScript#415aca44bc73e3fe43cdb0563c3219c41f040234"
 dependencies = [
  "jflib-agent-core",
 ]
