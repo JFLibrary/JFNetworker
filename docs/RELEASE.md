@@ -1,8 +1,8 @@
 # Releases von JFNetworker
 
-Stand 2026-11-16: Plan, Probelauf der Pakete (Abschnitt „Probelauf“) und der Workflow
-`.github/workflows/release.yml` mit `tools/release/` sind da. Ein erster Lauf auf GitHub (ohne Tag,
-ohne Schlüssel) war grün; veröffentlicht ist noch nichts.
+Stand 2026-11-27: 0.1.0 ist seit dem 2026-11-19 veröffentlicht (Abschnitt „0.1.0“). Seit 30dbc06
+baut der Workflow auch ein RPM und ein Flatpak-Bündel; ein Probelauf damit war grün (Abschnitt
+„RPM und Flatpak“), veröffentlicht werden sie mit dem nächsten Release.
 
 ## Ziel
 
@@ -180,7 +180,7 @@ für die Dateien nennt. Veröffentlicht am 2026-11-19 um 21:56 UTC: dmg 31,0 MB,
 AppImage 19,5 MB, deb 15,3 MB, jfn-sim 5,4 bis 10,3 MB. Website: jfreundWebsite 721b620
 (Datum, `notarized: true`, Größen), deployt als Image 23dcadb89e19; die Knöpfe laden vom Release.
 
-## RPM und Flatpak (2026-11-27, lokal auf 524d5e9)
+## RPM und Flatpak (2026-11-27)
 
 cargo-jflib 0.2.1 kann beide schon; neu sind nur der Workflow, die Rauchtests, die Notizen und
 `flatpak_runtime=` in `PACKAGE`. Probe vor dem Workflow, mit der Fassade in einem eigenen Worktree:
@@ -197,6 +197,16 @@ WSL Ubuntu-24.04, dort fehlt `rpmbuild`: nur `.spec` und Tarball).
   `mesa-vulkan-drivers`; Icons, `.desktop`, MIME-Typ, Lizenzen; `dnf install --assumeno` löst es
   ohne Fehler auf, das ausgepackte Programm besteht den Selbsttest 173/173 und braucht nur glibc.
   Eine echte Installation (root) machen erst die Container im Workflow.
+
+**Probelauf in CI** (Lauf 46051556461 auf 30dbc06, „Run workflow“): alle fünf Jobs grün, Linux
+12 min, Windows und macOS je 27 min, `publish` 20 s. Auf ubuntu-26.04 kamen `rpm`, `flatpak`,
+`flatpak-builder` und `dbus` aus apt, die Sperre für Namensräume ging mit `sysctl` aus, die Runtime
+und das SDK 26.08 von Flathub. `cargo jflib package` machte alle vier Formate (RPM 11,6 MB, Flatpak
+10,6 MB, unsigniert). Der Selbsttest bestand fünfmal 173/173: `.deb`, AppImage, RPM in `fedora:44`
+(`dnf install`, danach `dnf remove` ohne Rest), RPM in `opensuse/tumbleweed` (`zypper` mit
+`--allow-unsigned-rpm`) und das Flatpak in der Sandbox (`dbus-run-session`, danach deinstalliert).
+`SHA256SUMS` nennt 9 Dateien, darunter `jfnetworker-0.1.0-1.x86_64.rpm` und
+`JFNetworker-0.1.0-x86_64.flatpak`; die Notizen haben die beiden neuen Zeilen.
 
 ## Entscheidungen, die noch offen sind
 
