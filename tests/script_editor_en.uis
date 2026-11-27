@@ -19,10 +19,10 @@ expect listitem:"Embedded scripts" exists
 dblclick listitem:"zaehler"
 wait 300
 expect tab:"zaehler (embedded)" selected
-expect text:"1 error, 0 warnings" exists
+expect text:"1 error, 1 warning" exists
 expect text:"as in the project" exists
 expect tab:"Output" selected
-expect tab:"Problems (1)" exists
+expect tab:"Problems (2)" exists
 expect button:"Run as service" enabled
 expect button:"Stop" enabled
 expect button:"Restart" enabled
@@ -38,7 +38,7 @@ expect text:"13:15: Error while running (timer, at 3.000 s): Division durch 0" e
 key ctrl+end
 type "\nlet = 5"
 wait 300
-expect text:"2 errors, 0 warnings" exists
+expect text:"2 errors, 1 warning" exists
 expect tab:"zaehler (embedded) ●" selected
 key ctrl+s
 expect text:"The script does not compile: line 17, column 5: Nach let fehlt ein Name" exists
