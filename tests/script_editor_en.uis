@@ -2,9 +2,10 @@
 # the IDE in English (U7, IDE1): the context menu, the desktop's IDE window, the Explorer's inline scripts, the
 # status line, the messages of a run in Problems, Output, the tool bar's names, a template (its
 # comments and texts in English) as a new file on PC1, which has no script yet, and the keys in
-# the overview of the shortcuts.  The messages of apps/jfs/crates/script and of the running program stay
-# German.  Ids as in script_editor.uis: 26624 the device window, 98305 File, 98816 the editor,
-# 98569 Output, 98571 Problems (rows 99073 + i).
+# the overview of the shortcuts.  JFScript's messages come in English too (script::set_language
+# with the window's language): the check's (the int / int warning of line 13, the syntax error),
+# the running program's (Division by 0) and the refusal's.  Ids as in script_editor.uis: 26624
+# the device window, 98305 File, 98816 the editor, 98569 Output, 98571 Problems (rows 99073 + i).
 size 1280 900
 theme light
 wait 3500
@@ -29,19 +30,20 @@ expect button:"Restart" enabled
 expect button:"Save" disabled
 wait 600
 click #98571
-expect text:"zaehler (embedded):13:15: Error while running (timer, at 3.000 s): Division durch 0" exists
+expect text:"zaehler (embedded):13:15: Error while running (timer, at 3.000 s): Division by 0" exists
+expect text:"zaehler (embedded):13:13: Integer division: n / (n - n) truncates (7 / 2 is 3) – float(n) / (n - n) keeps the fraction, int(n / (n - n)) truncates explicitly" exists
 wait 600
 click #99073
 wait 100
 expect text:"Line 13, column 15" exists
-expect text:"13:15: Error while running (timer, at 3.000 s): Division durch 0" exists
+expect text:"13:15: Error while running (timer, at 3.000 s): Division by 0" exists
 key ctrl+end
 type "\nlet = 5"
 wait 300
 expect text:"2 errors, 1 warning" exists
 expect tab:"zaehler (embedded) ●" selected
 key ctrl+s
-expect text:"The script does not compile: line 17, column 5: Nach let fehlt ein Name" exists
+expect text:"The script does not compile: line 17, column 5: Expected a name after let" exists
 shot build/jfnetworker/script_editor_en.png window 26624
 key ctrl+z ctrl+z
 close window 26624

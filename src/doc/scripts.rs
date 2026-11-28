@@ -85,8 +85,8 @@ pub(crate) fn find(d: &Device, name: &str) -> Option<usize> {
     d.services.iter().position(|s| s.kind == KIND && s.name == name)
 }
 
-/// the first error that keeps `text` from compiling: line, column, message (German, as
-/// apps/jfs/crates/script words it)
+/// the first error that keeps `text` from compiling: line, column, message (as JFScript words
+/// it, in the window's language: app/tr.rs)
 pub(crate) fn first_error(text: &str) -> Option<(u32, u32, String)> {
     script::check(text).into_iter().find(|d| d.error).map(|d| (d.line, d.col, d.msg))
 }

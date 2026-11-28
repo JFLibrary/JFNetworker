@@ -147,6 +147,20 @@ impl T {
     }
 }
 
+/// `f` with JFScript's messages in `code` ("en"), then in the language before it again.  The
+/// setting is the whole process's (script::set_language), so a check uses this only on the
+/// selftest's one thread while no thread compiles or runs a script: the groups run one after
+/// another, and the threads a group starts end with it (run_sweep joins its workers, a SweepJob's
+/// drop and Threaded's wait for theirs, an installer's watch is joined).  The groups' messages
+/// are German, and run() checks after every group that they still are
+pub(crate) fn in_script_lang<R>(code: &str, f: impl FnOnce() -> R) -> R {
+    let was = script::language();
+    script::set_language(code);
+    let r = f();
+    script::set_language(was);
+    r
+}
+
 #[path = "msgtest.rs"]
 mod msgtest;
 #[path = "scriptedtest.rs"]
@@ -331,6 +345,12 @@ pub fn run() -> i32 {
         }
         let mut t = T { group: name, ok: 0, failed: 0 };
         f(&mut t);
+        // JFScript's language is the whole process's: a group that left it in another would
+        // change the German messages of the groups after it (counted only when it fails)
+        if script::language() != "de" {
+            t.check(&format!("JFScript's messages are German again at the end (not {})", script::language()), false);
+            script::set_language("de");
+        }
         plat::write_stdout(format!("{:<10} {} ok, {} failed\n", name, t.ok, t.failed).as_bytes());
         total += t.ok + t.failed;
         failed += t.failed;

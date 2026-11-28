@@ -5,7 +5,8 @@
 //   install()              the catalogue for the whole process (ui::i18n::set_catalog), once
 //   apply(ui, lang)        the language: Deutsch, English, or the best for the user's
 //                          languages (headless runs: --lang, else German); the command table
-//                          and the menu bar in it (ui.desc), a new pass
+//                          and the menu bar in it (ui.desc), a new pass; JFScript's messages
+//                          and the texts of its language services in it too (below)
 //   t(s) / tf(s, args)     a text in the current language, "{}" filled in order
 //   tc("Kabel|Anzahl")     the same with a context after '|' (one German word, two English)
 //   menu(m)                a context menu in the current language (built once per language)
@@ -17,6 +18,15 @@
 // The command table and the menus are static German tables; a language gets translated
 // copies, made once and kept (labels keep their '&' mnemonics: the catalogue has them too).
 // Scripts run German unless their #!args say --lang en.
+//
+// JFScript (script::set_language, JFScript's docs/HOST.md) has one language for the whole
+// process: apply sets it with the window's, at the start and after every change, and nothing
+// else in the window does.  So the compiler's and the VM's messages, the IDE's check and its
+// completion, hover and signature texts follow the window, and so do the scripts inside the
+// simulated devices: the window's language is their console's too (Sim::follow_lang right after
+// apply).  German is JFScript's own: a German window gets the same bytes as before.  A
+// script::Diagnostic keeps the language it was made in, so the IDE checks its drafts again after
+// a change (workspace/settings.rs: ide::editor::recheck_all).
 
 use alloc::boxed::Box;
 use alloc::string::String;
@@ -53,6 +63,7 @@ pub(crate) fn apply(ui: &mut Ui, lang: Lang) {
         Lang::System => i18n::negotiate(&LANGS, &i18n::user_languages()).unwrap_or(1),
     };
     i18n::set_language(k as u32);
+    script::set_language(LANGS.get(k).copied().unwrap_or("de"));
     ui.desc.cmds = commands(k);
     ui.desc.menubar = menu_in(&crate::app::commands::MENUBAR, k);
     ui.repass();

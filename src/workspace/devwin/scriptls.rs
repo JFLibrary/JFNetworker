@@ -15,8 +15,8 @@
 //                                   top-level lets, for the list beside the editor
 //   rename(doc, pos, to) -> Result<usize, String>   every place of the name at pos renamed as
 //                                   one undo step of the draft -> how many; refused with
-//                                   apps/jfs/crates/script's German reason (a keyword, no valid name, a
-//                                   clash, syntax errors)
+//                                   JFScript's reason (a keyword, no valid name, a clash, syntax
+//                                   errors) in the window's language (app/tr.rs)
 //   format(doc, unit) -> Result<bool, String>   the formatted text as one undo step (false:
 //                                   it was formatted already); refused with the first syntax
 //                                   error

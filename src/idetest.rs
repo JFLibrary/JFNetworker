@@ -5,8 +5,9 @@
 // imports beside the file, the conversion of an inline script into a file and its undo, the
 // steps on files (save, new file and folder, rename, delete, a service bound to a file),
 // replace in files as one undo step, `jfs --test` with a passing and a failing test (the
-// terminal, the record, the exit code), determinism (twice the same), and an old project
-// with "source" unchanged (it loads, runs and saves as before)
+// terminal, the record, the exit code), determinism (twice the same), an old project with
+// "source" unchanged (it loads, runs and saves as before), and JFScript's messages in English and
+// German again (a service's error, the IDE's check again after a change of the language)
 //
 // SRV1 is a "server-1u"; scripts cost 5 ns per instruction.
 
@@ -122,6 +123,7 @@ pub(crate) fn run(t: &mut T) {
     determinism(t);
     old_project(t);
     find(t);
+    language(t);
 }
 
 // a service from a file: it reads the file, its imports start beside it, config.file names it
@@ -439,4 +441,42 @@ fn find(t: &mut T) {
     t.eq("replace", search::replace(text, "wert", "x", true, true), (s("let Wert = x\nprint(wert2, x)"), 2));
     t.eq("replace: umlauts", search::replace("größe Größe", "GRÖSSE", "x", false, false).1, 0);
     t.eq("replace: wide", search::replace("äö äö", "äö", "ü", false, false), (s("ü ü"), 2));
+}
+
+// JFScript's messages in the window's language (script::set_language, app/tr.rs): German unless
+// told, byte for byte as before; in English the error of a service whose file does not compile,
+// with our "(and N more errors)" around JFScript's text, and the IDE's check; the drafts checked
+// again after a change of the language (editor::recheck_all), German the same again after it
+fn language(t: &mut T) {
+    use crate::selftest::in_script_lang;
+    use crate::workspace::ide::{editor, Key};
+    t.eq("language: JFScript speaks German unless told", script::language(), "de");
+    // a file with two errors: the service's error is the first with how many more
+    let first = |lang: &str| {
+        in_script_lang(lang, || {
+            let (p, h) = project(&[("/root/app/two.jfs", "let = 1\nlet = 2\n")], alloc::vec![script("two", file_cfg("/root/app/two.jfs"))]);
+            let mut e = engine(&p);
+            run_for(&mut e, 100 * MS);
+            sv(&e, h, "two").and_then(|x| x.errors().last().map(|x| x.msg.clone())).unwrap_or_default()
+        })
+    };
+    let de = s("Nach let fehlt ein Name (und 1 weitere Fehler)");
+    t.eq("language: a file with two errors", first("de"), de.clone());
+    t.eq("language: the same in English", first("en"), s("Expected a name after let (and 1 more errors)"));
+    t.eq("language: German again, the same bytes", first("de"), de);
+    // the IDE's drafts: their check again after a change of the language
+    let mut n = crate::app::Net::new();
+    let key = (1, Key::File(s("/root/a.jfs")));
+    n.devwin.ide.drafts.insert(key.clone(), editor::Draft::new("let a = 7 / 2\nlet = 5\n", true));
+    let msgs = |n: &crate::app::Net| n.devwin.ide.drafts.get(&key).map(|d| d.check.iter().map(|x| x.msg.clone()).collect::<Vec<String>>()).unwrap_or_default();
+    editor::recheck_all(&mut n);
+    let de = msgs(&n);
+    t.check(&format!("language: the check in German ({:?})", de), de.iter().any(|m| m == "Nach let fehlt ein Name") && de.iter().any(|m| m.starts_with("Ganzzahlige Division: 7 / 2 schneidet ab")));
+    let en = in_script_lang("en", || {
+        editor::recheck_all(&mut n);
+        msgs(&n)
+    });
+    t.check(&format!("language: checked again in English ({:?})", en), en.len() == de.len() && en.iter().any(|m| m == "Expected a name after let") && en.iter().any(|m| m.starts_with("Integer division: 7 / 2 truncates")));
+    editor::recheck_all(&mut n);
+    t.eq("language: back in German, the same messages", msgs(&n), de);
 }

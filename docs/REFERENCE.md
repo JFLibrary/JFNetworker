@@ -1126,6 +1126,19 @@ stellt die Sprache bei jedem neuen Simulator, beim Start, bei jedem Wechsel der 
 „Von hier fortsetzen“ ein (`Sim::follow_lang`), `jfn-sim run --lang en` ebenso. Die Hilfe
 (`man`, `help`) und andere eigene Werkzeuge wie `script` bleiben deutsch.
 
+**Die Meldungen von JFScript** (S3, `script::set_language`): Übersetzer, Laufzeit und
+Sprachdienste der Skriptsprache sprechen die Sprache des Fensters; `tr::apply` stellt sie beim
+Start und bei jedem Wechsel ein, Deutsch bleibt Byte für Byte, wie es war. Die Einstellung gilt
+für den ganzen Prozess, und das Fenster stellt die Sprache der Konsole gleich mit ein, also
+sprechen auch die Skripte in den Geräten die Sprache ihrer Konsole: die Fehler eines Laufs, was
+ein Skript mit `catch` fängt, die Fehler beim Übersetzen samt „(and N more errors)“.
+`jfn-sim run --lang en` stellt beides ein, `jfn-sim sweep --lang en` nur die Tabelle, seine Läufe
+bleiben dieselben. Eine Meldung behält die Sprache, in der sie entstand: die IDE prüft ihre
+Entwürfe nach einem Wechsel neu, die Fehler eines Laufs und die Zeilen im Log bleiben, wie sie
+waren, und ein Zurückspulen über einen Wechsel hinweg macht die Meldungen der Skripte in der
+heutigen Sprache. Die eigenen Worte um sie herum (die Log-Zeilen „Fehler in Zeile …“ eines
+Skriptdienstes, `script`, `jfs --test`) bleiben deutsch wie die anderen eigenen Werkzeuge.
+
 Die Konfiguration steckt in den Teilen des Geräts (Ports, Bridge, IPv4). `show running-config`
 schreibt sie als IOS-artige Konfiguration, `Engine::running_config` bei Linux-Geräten als
 Shell-Befehle. Beim Laden läuft die startup-config jedes Geräts durch dieselbe Befehlszeile;

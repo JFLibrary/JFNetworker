@@ -12,9 +12,19 @@ prepare X.Y.Z` turns `[Unreleased]` into a release and raises the version in `PA
 
 - Two more packages for Linux: an RPM for Fedora, openSUSE and their relatives, and a Flatpak
   bundle for any system with Flatpak (installed from the file; no automatic updates yet).
+- Scripts (JFScript up to S3): the conditional `c ? a : b`, named arguments (for the script's
+  own functions and the library's), default values, destructuring, the short form `{a, b}` and
+  lists made by loops; `math.tan`, `asin`, `acos`, `atan`, `atan2`, `hypot`, `sin_deg`,
+  `cos_deg`, `tan_deg`; `list.range` with a step and `list.linspace`. The IDE's check warns
+  about a division of two integers, which truncates (`7 / 2` is 3).
 
 ### Changed
 
+- The messages of scripts follow the window's language: in an English window the compiler's and
+  the runtime's errors, the IDE's check, completion, hover and signature help, and the errors of
+  the scripts running in the devices are English, and the IDE checks its open files again after
+  a switch; `jfn-sim run --lang en` makes them English too. German stays as it was. `await` is a
+  keyword now and can no longer be the name of a variable.
 - RIP without `version` sends version 1 and accepts 1 and 2, as IOS does, and routes show IOS's
   hop counts (`[120/1]` for a network one hop away).
 - `switchport mode dynamic auto` (the default) and `dynamic desirable` negotiate a trunk as IOS's

@@ -13,7 +13,11 @@
 //                                    --into DIR (install.rs)
 //                                    --lang en: run's console tools (lbctl, systemctl ...) and
 //                                    sweep's table in English; German without it, so the goldens
-//                                    stay as they are (the report's own words stay German)
+//                                    stay as they are (the report's own words stay German).  run
+//                                    sets JFScript's messages (script::set_language, the whole
+//                                    process's) to the console's language as well, so the scripts in
+//                                    the devices speak it as in the window; sweep does not: its
+//                                    --lang is the table's only, its runs are the same in both
 //   install                          installing courses, from the web or a folder, for the window and
 //                                    for jfn-sim (install.rs)
 //   sweep(&args) -> i32              jfn-sim sweep (SA2): an experiment (a .jfnex file with its project,
@@ -239,6 +243,12 @@ pub fn run(o: &Opts) -> i32 {
         sc.steps.push(Step { line: 0, at: None, kind: StepKind::Series(String::from(f)) });
     }
     let name = base_name(o.scenario.as_deref().unwrap_or(pp));
+    // the scripts in the devices speak the console's language (a run is all this process does,
+    // on this one thread, so setting JFScript's language for the whole process races with nothing)
+    script::set_language(match o.lang {
+        Lang::De => "de",
+        Lang::En => "en",
+    });
     let out = jfn_sim::run_scenario_in(&proj, &sc, name, o.pcap.is_some(), o.lang);
     say(&out.report);
     let mut code = if out.ok { 0 } else { 1 };

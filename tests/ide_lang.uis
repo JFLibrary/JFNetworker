@@ -1,0 +1,67 @@
+#!args --verify-dirty --open tests/fixtures/scripts.jfnet
+# the IDE's check after a change of the language (workspace/settings.rs, ide::editor::recheck_all):
+# JFScript's messages follow the window's language (script::set_language in app/tr.rs), and a
+# draft's check, made once per text, comes again in the new one -- zaehler's int / int warning in
+# line 13 German, English after the switch in the settings, German again.  The window of SRV1 is
+# closed meanwhile: its drafts stay, and the reopened IDE shows what the switch checked again (the
+# runtime errors of the running script are not compared: they keep the words of their moment).
+# Ids: 26624 the device window, 98571 Problems; 209344286 the language on the settings page.
+size 1280 900
+theme light
+wait 1500
+rclick listitem:"SRV1"
+move 700,300
+click menuitem:"IDE …"
+expect window 26624 open
+resizewin 26624 1100 760
+wait 300
+dblclick listitem:"zaehler"
+wait 300
+click #98571
+expect text:"zaehler (eingebettet):13:13: Ganzzahlige Division: n / (n - n) schneidet ab (7 / 2 ist 3) – float(n) / (n - n) rechnet mit Komma, int(n / (n - n)) schneidet ausdrücklich ab" exists
+close window 26624
+expect window 26624 closed
+# English: the reopened IDE shows the check in English
+click menu:"Werkzeuge"
+click menuitem:"Einstellungen …"
+focus #209344286
+click #209344286
+click "English"
+expect dialog:"Settings" exists
+click button:"Close"
+expect dialog:"Settings" missing
+rclick listitem:"SRV1"
+move 700,300
+click menuitem:"IDE …"
+expect window 26624 open
+resizewin 26624 1100 760
+wait 300
+dblclick listitem:"zaehler"
+wait 300
+click #98571
+expect text:"zaehler (embedded):13:13: Integer division: n / (n - n) truncates (7 / 2 is 3) – float(n) / (n - n) keeps the fraction, int(n / (n - n)) truncates explicitly" exists
+expect text:"zaehler (eingebettet):13:13: Ganzzahlige Division: n / (n - n) schneidet ab (7 / 2 ist 3) – float(n) / (n - n) rechnet mit Komma, int(n / (n - n)) schneidet ausdrücklich ab" missing
+shot build/jfnetworker/ide_lang_en.png window 26624
+close window 26624
+expect window 26624 closed
+# German again: the same words as at the start
+click menu:"Tools"
+click menuitem:"Settings …"
+focus #209344286
+click #209344286
+click "Deutsch"
+expect dialog:"Einstellungen" exists
+click button:"Schließen"
+expect dialog:"Einstellungen" missing
+rclick listitem:"SRV1"
+move 700,300
+click menuitem:"IDE …"
+expect window 26624 open
+resizewin 26624 1100 760
+wait 300
+dblclick listitem:"zaehler"
+wait 300
+click #98571
+expect text:"zaehler (eingebettet):13:13: Ganzzahlige Division: n / (n - n) schneidet ab (7 / 2 ist 3) – float(n) / (n - n) rechnet mit Komma, int(n / (n - n)) schneidet ausdrücklich ab" exists
+close window 26624
+expect_nowarn

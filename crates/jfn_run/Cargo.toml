@@ -22,3 +22,4 @@ netio.workspace = true
 update.workspace = true
 jfn_model = { path = "../jfn_model" }
 jfn_sim = { path = "../jfn_sim" }
+script.workspace = true

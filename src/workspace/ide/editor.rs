@@ -16,6 +16,8 @@
 //                                conditional breakpoint flyouts hang there)
 //   outline(n, ui, k, id, cx, acts)   the side bar's Gliederung of the shown tab
 //   check_due / check_soon       the check while typing (script::check, at most every CHECK_MS)
+//   recheck_all(n)               every draft's check again after a change of the language (the
+//                                settings): JFScript's messages come in the window's language
 //   format / definition / rename_open   the language services' commands for the shown tab
 //
 // A tab shows "●" after its title while its draft differs from the saved text, "(gelöscht)"
@@ -341,6 +343,20 @@ pub(crate) fn check_due(n: &mut Net, ui: &mut Ui) {
         }
     }
     ui.repass();
+}
+
+/// after a change of the language: every draft's check again, in JFScript's new language (a
+/// script::Diagnostic keeps the language it was made in), and its marks with the runtime errors'
+/// texts at the next frame it shows (the runtime errors' own words stay those of the moment the
+/// program made them)
+pub(crate) fn recheck_all(n: &mut Net) {
+    for dr in n.devwin.ide.drafts.values_mut() {
+        if dr.jfs {
+            dr.check = check_of(&dr.doc.text());
+            dr.checked = Some(dr.doc.revision());
+            dr.marked = (u64::MAX, 0, 0);
+        }
+    }
 }
 
 /// a check soon (the timer, when it is not set yet)

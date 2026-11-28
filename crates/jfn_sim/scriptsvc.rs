@@ -115,7 +115,10 @@
 //                        call of a name decides its kind)
 //   json.encode / json.decode   the standard library, as everything else not listed here
 // Data arrives as str (UTF-8; a character split between segments waits for its rest), with
-// binary: true as bytes; send takes str or bytes.  Errors reach callbacks as German text.
+// binary: true as bytes; send takes str or bytes.  Errors reach callbacks as German text (ours,
+// in every language); what a script catches of JFScript's own errors (1 / 0, a bad index) comes
+// in JFScript's language, the process's (script::set_language: the window's, jfn-sim run's
+// --lang), as do the messages of ScriptErr.
 //
 // CPU time: an event the script asked for (a datagram, a connection, data, a request, a
 // timer, an answer, a lookup, a disk access) waits in a queue until the CPU is free; then its
@@ -266,7 +269,8 @@ pub struct ScriptErr {
     /// the position (0 when it was not in the script)
     pub line: u32,
     pub col: u32,
-    /// German, as the VM words it
+    /// as the VM words it, in JFScript's language at the moment it was made (German unless the
+    /// process set another: script::set_language; the window sets its own, jfn-sim run its --lang)
     pub msg: String,
     /// the calls, innermost first
     pub trace: Vec<TraceLine>,
@@ -457,6 +461,12 @@ fn fs_why(e: FsErr) -> String {
         FsErr::BadName => String::from("der Pfad ist ungültig"),
         e => String::from(e.errno_text()),
     }
+}
+
+/// the language JFScript words its messages in now (the process's: script::set_language): a text
+/// of ours that is part of one of its messages takes the same, so the message reads as one
+fn script_lang() -> msg::Lang {
+    msg::Lang::parse(script::language()).unwrap_or_default()
 }
 
 // ---------------------------------------------------------------- the running program
@@ -2764,7 +2774,7 @@ impl ScriptService {
         let data = os.file_read(&path).map_err(|e| (path.clone(), 0, 0, format!("{}: {}", path, fs_why(e))))?;
         let text = String::from_utf8(data).map_err(|_| (path.clone(), 0, 0, format!("{}: die Datei ist kein UTF-8-Text", path)))?;
         let prog = script::compile_named(&path, &text).map_err(|d| match d.first() {
-            Some(x) if d.len() > 1 => (path.clone(), x.line, x.col, format!("{} (und {} weitere Fehler)", x.msg, d.len() - 1)),
+            Some(x) if d.len() > 1 => (path.clone(), x.line, x.col, msg!("{} (und {} weitere Fehler)", x.msg.clone(), d.len() - 1).text_in(script_lang())),
             Some(x) => (path.clone(), x.line, x.col, x.msg.clone()),
             None => (path.clone(), 0, 0, format!("{}: das Skript lässt sich nicht übersetzen", path)),
         })?;

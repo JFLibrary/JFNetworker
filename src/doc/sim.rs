@@ -89,7 +89,11 @@
 //                                 window's language: a new engine starts in it, the window calls
 //                                 this at its start and after a change of language, resume after
 //                                 its move (Action::ConsoleLang, an input: replays keep it; the
-//                                 view stays where it is)
+//                                 view stays where it is).  The scripts in the devices speak it
+//                                 too: JFScript's language is the process's, which tr::apply sets
+//                                 to the window's just before (a message takes the language of the
+//                                 moment it is made, so a replay across a change of language
+//                                 makes them in today's)
 //
 // A short replay runs at once (RESTORE_NOW events), a longer one in slices of RESTORE_TICK per
 // timer tick, meanwhile the state shown before stays.  A change that goes to the engine (an

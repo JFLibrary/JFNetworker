@@ -607,6 +607,7 @@ dependencies = [
  "jflib-update",
  "jfn_model",
  "jfn_sim",
+ "jfscript",
 ]
 
 [[package]]

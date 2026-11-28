@@ -3,8 +3,9 @@
 //   dialog(n, ui)       the user's settings: the page ui.settings_page builds from
 //                       app::prefs' schema in a scroll view; a change takes effect at once
 //                       (grid and its step -- the open project takes the step --, snapping,
-//                       minimap, the speed, motion, language, the autosave interval) and the
-//                       file is written when the dialog closes; below it the answers to the
+//                       minimap, the speed, motion, language -- with the consoles' tools and
+//                       JFScript's messages, the IDE's check again --, the autosave interval)
+//                       and the file is written when the dialog closes; below it the answers to the
 //                       program's questions (ui.permissions_page)
 //   shortcuts(n, ui)    every key of the app by area: the commands with their accelerators
 //                       (from the command table, in the current language) and the keys of the
@@ -64,6 +65,10 @@ fn take(n: &mut Net, ui: &mut Ui) {
         n.prefs.apply(ui);
         // the console's own tools (lbctl, systemctl ...) follow the language
         n.doc.sim.follow_lang();
+    }
+    if n.prefs.lang != lang {
+        // the IDE's check in JFScript's new language (a Diagnostic keeps the one it was made in)
+        crate::workspace::ide::editor::recheck_all(n);
     }
     if n.prefs.tempo != tempo {
         ui.cmd_run(CMD_SIM_TEMPO0 + n.prefs.tempo as u32, 0);

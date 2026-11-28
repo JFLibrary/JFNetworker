@@ -1544,6 +1544,7 @@ beendet nach einem Fehler: {}	ended after an error: {}
 Ein Skript hat „source“ oder „file“, nicht beides.	A script has “source” or “file”, not both.
 Skript {} auf {}: die Datei {} gibt es nicht.	Script {} on {}: the file {} does not exist.
 Skript {} auf {}: {}, Zeile {}, Spalte {}: {}	Script {} on {}: {}, line {}, column {}: {}
+{} (und {} weitere Fehler)	{} (and {} more errors)
 # units and deployments (A2: jfn_model unit.rs, jfn_sim units.rs, deploy.rs)
 Auf {} läuft schon eine Bereitstellung.	A deployment is already running on {}.
 Bereitstellung von {} abgebrochen	Deployment of {} aborted
