@@ -20,6 +20,11 @@ prepare X.Y.Z` turns `[Unreleased]` into a release and raises the version in `PA
 
 ### Changed
 
+- Scripts compute floating point on the processor (JFScript a688aca, its stage S5): `+ − × ÷`,
+  square roots and the math functions give the same bits as before and are several times
+  faster (`math.sin` about a fifth of the time); a script that reads many objects of the
+  simulator at once no longer slows down with their number. The simulations' results, their
+  fuel and the goldens are unchanged.
 - The messages of scripts follow the window's language: in an English window the compiler's and
   the runtime's errors, the IDE's check, completion, hover and signature help, and the errors of
   the scripts running in the devices are English, and the IDE checks its open files again after
