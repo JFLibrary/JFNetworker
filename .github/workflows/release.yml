@@ -28,7 +28,7 @@ env:
   CARGO_TERM_COLOR: always
   # the rust-version of Cargo.toml (as ci.yml) and cargo-jflib at the version of the JFLib crates
   RUST: "1.98"
-  CARGO_JFLIB: "0.2.1"
+  CARGO_JFLIB: "0.2.2"
 
 jobs:
   check:

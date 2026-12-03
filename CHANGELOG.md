@@ -20,6 +20,10 @@ prepare X.Y.Z` turns `[Unreleased]` into a release and raises the version in `PA
 
 ### Changed
 
+- JFNetworker is built with JFLib 0.2.2 (0.1.0: 0.2.1). The certificates of the simulated servers
+  are the same bytes as before. SSH offers OpenSSH's strict key exchange (against Terrapin,
+  CVE-2023-48795), so a connection's first packets are larger and it stands a fraction of a
+  microsecond later.
 - Scripts compute floating point on the processor (JFScript a688aca, its stage S5): `+ − × ÷`,
   square roots and the math functions give the same bits as before and are several times
   faster (`math.sin` about a fifth of the time); a script that reads many objects of the

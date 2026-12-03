@@ -365,7 +365,7 @@ fn https(t: &mut T) {
         let info = f.as_ref().and_then(|x| x.tls.clone()).unwrap_or_default();
         t.eq(&format!("{}: a sentence for the page", name), fault_lines(&info, "web.lab").len(), 1);
         // the user goes on: that one certificate
-        let fp = info.chain.first().map(|x| x.fingerprint()).unwrap_or([0; 32]);
+        let fp = info.chain.first().map(|x| x.fingerprint_bytes()).unwrap_or([0; 32]);
         k.accept.push(fp);
         let again = k.get(&mut e, url);
         let i = tls_of(&again);
@@ -396,9 +396,9 @@ fn https(t: &mut T) {
     t.check("its metrics", e.metric(WEB1, "sicher", "tls_handshakes").is_some_and(|n| n >= 2));
     t.check("failures count", e.metric(WEB1, "selbst", "tls_failed").is_some_and(|n| n >= 2));
     // a restart keeps the certificate
-    let fp1 = tls_of(&c.get(&mut e, "https://web.lab/")).and_then(|i| i.chain.first().map(|c| c.fingerprint()));
+    let fp1 = tls_of(&c.get(&mut e, "https://web.lab/")).and_then(|i| i.chain.first().map(|c| c.fingerprint_bytes()));
     let mut f = engine();
-    let fp2 = tls_of(&Client::default().get(&mut f, "https://web.lab/")).and_then(|i| i.chain.first().map(|c| c.fingerprint()));
+    let fp2 = tls_of(&Client::default().get(&mut f, "https://web.lab/")).and_then(|i| i.chain.first().map(|c| c.fingerprint_bytes()));
     t.check("the same project, the same certificate", fp1.is_some() && fp1 == fp2);
 }
 
@@ -505,7 +505,7 @@ fn session(e: &mut Engine) -> (String, Vec<String>) {
     let mut out = Vec::new();
     for u in ["http://web.lab:8080/kekse", "http://web.lab:8080/login", "https://web.lab/", "https://web.lab:8441/", "https://web.lab:8445/setzen", "http://web.lab/basis.css"] {
         let r = c.get(e, u);
-        out.push(format!("{:?}", r.map(|x| x.map(|a| (a.status, a.url, a.hops.len(), a.tls.map(|i| i.chain.first().map(|c| c.fingerprint())))).map_err(|f| (f.kind, f.url)))));
+        out.push(format!("{:?}", r.map(|x| x.map(|a| (a.status, a.url, a.hops.len(), a.tls.map(|i| i.chain.first().map(|c| c.fingerprint_bytes())))).map_err(|f| (f.kind, f.url)))));
     }
     (digest(e).to_string(), out)
 }

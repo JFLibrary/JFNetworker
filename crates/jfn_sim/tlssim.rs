@@ -33,7 +33,7 @@ use jfn_model::msg;
 use jfn_model::msg::Msg;
 use netpkt::decode::{P_IPV4, P_TCP, P_TLS};
 use netpkt::tls::Identity;
-use netpkt::x509::{Cert, CertSpec, F_BAD_SIGNATURE, F_EXPIRED, F_NAME, F_NOT_YET, F_SELF_SIGNED, F_UNKNOWN_ISSUER};
+use netpkt::x509::{self, Cert, CertSpec, F_BAD_SIGNATURE, F_EXPIRED, F_NAME, F_NOT_YET, F_SELF_SIGNED, F_UNKNOWN_ISSUER};
 use netpkt::IpAddr;
 
 use crate::httpsvc::decimal;
@@ -111,13 +111,15 @@ impl TlsSpec {
         let (mut dns, mut ips) = (Vec::new(), Vec::new());
         for n in &names {
             match IpAddr::parse(n.trim_matches(['[', ']'])) {
-                Some(ip) => ips.push(ip),
+                Some(IpAddr::V4(a)) => ips.push(x509::IpAddr::V4(a.0)),
+                Some(IpAddr::V6(a)) => ips.push(x509::IpAddr::V6(a.0)),
                 None => dns.push(n.to_ascii_lowercase()),
             }
         }
         let mut s = [0u8; 16];
         s.copy_from_slice(&serial[..16]);
-        let spec = CertSpec { serial: s, cn: names[0].clone(), org: self.org.clone(), not_before: start, not_after: start.saturating_add(self.lasts), public_key: key.public, is_ca: false, dns, ips };
+        s[0] = (s[0] & 0x7F) | 0x40; // positive, and no leading zero: always 16 octets
+        let spec = CertSpec { serial: s, cn: names[0].clone(), org: self.org.clone(), not_before: start, not_after: start.saturating_add(self.lasts), public_key: key.public, is_ca: false, dns, ips, server_auth: true, ..CertSpec::default() };
         let der = match self.issuer {
             Issuer::Lab => {
                 let (ca, ca_key) = lab_ca();
@@ -135,6 +137,7 @@ pub fn lab_ca() -> (Cert, Keypair) {
     let start = EPOCH_UNIX_NS / 1_000_000_000 - 3650 * DAY;
     let mut serial = [0u8; 16];
     serial.copy_from_slice(&crypto::sha256(b"JFNetworker lab CA serial")[..16]);
+    serial[0] = (serial[0] & 0x7F) | 0x40;
     let der = CertSpec { serial, cn: String::from("JFNetworker Lab CA"), org: String::from("JFNetworker"), not_before: start, not_after: start + 100 * 365 * DAY, public_key: key.public, is_ca: true, ..CertSpec::default() }.sign(None, &key);
     (Cert::parse(&der).unwrap_or_default(), key)
 }

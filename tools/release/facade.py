@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """facade.py -- for `cargo jflib package` only: the crate jflib as a dependency of the program
 
-cargo-jflib 0.2.1 reads the JFLib version from the facade crate jflib (it builds the installer stub
+cargo-jflib 0.2.2 reads the JFLib version from the facade crate jflib (it builds the installer stub
 and the AppImage runtime at that version) and refuses an app that does not depend on it:
 "JFNetworker does not depend on the crate jflib".  JFNetworker uses the single crates (jflib-ui,
 jflib-netpkt, ...), and the facade would pull all of JFLib into every build, so the release

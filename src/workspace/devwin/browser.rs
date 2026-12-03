@@ -686,7 +686,7 @@ pub(crate) fn report(n: &mut Net, dev: u32, id: u64, result: Result<WebResp, Web
                     let mut dc = html_doc(&html, title, &f.url, String::from(status));
                     dc.tls = f.tls.clone();
                     if f.kind == WebErr::Cert {
-                        let fp = f.tls.as_ref().and_then(|i| i.chain.first()).map(|c| c.fingerprint());
+                        let fp = f.tls.as_ref().and_then(|i| i.chain.first()).map(|c| c.fingerprint_bytes());
                         dc.warn = fp.map(|x| (l.nav.clone(), x));
                     }
                     (f.url.clone(), dc)
