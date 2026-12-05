@@ -12,11 +12,13 @@ mode that steps through every frame. On top of that come services for building a
 horizontally scaled systems, and an Akademie with courses to learn networking. Until November 2026
 it lived in the JFLib repository (`apps/JFNetworker`).
 
-Windows and Linux · German and English · MIT licence
+Windows, Linux and MacOS · German and English · MIT licence
 
 ![JFNetworker with a campus network: a router, an L3 switch, a server and four PCs on the canvas, the device palette, the properties of PC1 and its console after a ping](docs/images/editor.png)
 
 *A campus with two VLANs, DHCP through a relay and DNS; PC1 has just pinged `server.lab`.*
+
+[![I did my own Cisco Packet Tracer](https://idmo.app/badge/jfnetworker)](https://idmo.app/p/jfnetworker)
 
 ## Features
 
